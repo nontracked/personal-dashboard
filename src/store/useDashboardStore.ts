@@ -27,7 +27,8 @@ export interface EntertainmentCacheEntry {
 
 /** Tarot state for a single day, keyed by `YYYY-MM-DD` */
 export interface TarotDayState {
-  cardName: string | null;
+  /** Major Arcana card id (0–21), null until the user draws */
+  cardId: number | null;
   drawnAt: string | null;
   rerollsUsed: number;
 }
@@ -72,8 +73,8 @@ interface DashboardState {
   setSelectedDate: (date: string) => void;
   // Actions — entertainment
   setEntertainmentCache: (key: string, entry: EntertainmentCacheEntry) => void;
-  setTarotForDate: (date: string, cardName: string) => void;
-  rerollTarotForDate: (date: string, cardName: string) => boolean;
+  setTarotForDate: (date: string, cardId: number) => void;
+  rerollTarotForDate: (date: string, cardId: number) => boolean;
   setLastDiceRoll: (roll: DiceRoll) => void;
   // Actions — news adaptation
   setInterestWeight: (topic: string, weight: number) => void;
@@ -139,23 +140,23 @@ export const useDashboardStore = create<DashboardState>()(
           entertainmentCache: { ...s.entertainmentCache, [key]: entry },
         })),
 
-      setTarotForDate: (date, cardName) =>
+      setTarotForDate: (date, cardId) =>
         set((s) => ({
           tarotByDate: {
             ...s.tarotByDate,
             [date]: {
-              cardName,
+              cardId,
               drawnAt: new Date().toISOString(),
               rerollsUsed: s.tarotByDate[date]?.rerollsUsed ?? 0,
             },
           },
         })),
 
-      rerollTarotForDate: (date, cardName) => {
+      rerollTarotForDate: (date, cardId) => {
         let allowed = false;
         set((s) => {
           const prev = s.tarotByDate[date];
-          if (!prev || !prev.cardName || prev.rerollsUsed >= TAROT_REROLL_LIMIT) {
+          if (!prev || prev.cardId == null || prev.rerollsUsed >= TAROT_REROLL_LIMIT) {
             return s;
           }
           allowed = true;
@@ -163,7 +164,7 @@ export const useDashboardStore = create<DashboardState>()(
             tarotByDate: {
               ...s.tarotByDate,
               [date]: {
-                cardName,
+                cardId,
                 drawnAt: new Date().toISOString(),
                 rerollsUsed: prev.rerollsUsed + 1,
               },
