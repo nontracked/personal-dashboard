@@ -40,6 +40,9 @@ export interface DiceRoll {
 /** Maximum number of extra Tarot draws allowed per day after the first one */
 export const TAROT_REROLL_LIMIT = 1;
 
+/** Base news-ranking weight assigned to a newly added interest tag */
+export const DEFAULT_INTEREST_WEIGHT = 2;
+
 interface DashboardState {
   // Profile
   profile: UserProfile;
@@ -75,6 +78,8 @@ interface DashboardState {
   // Actions — news adaptation
   setInterestWeight: (topic: string, weight: number) => void;
   adjustInterestWeight: (topic: string, delta: number) => void;
+  /** Assign DEFAULT_INTEREST_WEIGHT to topics that have no weight yet */
+  ensureInterestWeights: (topics: string[]) => void;
   resetInterestWeights: () => void;
   likeNews: (newsId: string) => void;
   dislikeNews: (newsId: string) => void;
@@ -182,6 +187,17 @@ export const useDashboardStore = create<DashboardState>()(
             [topic]: (s.interestWeights[topic] ?? 0) + delta,
           },
         })),
+
+      ensureInterestWeights: (topics) =>
+        set((s) => {
+          const interestWeights = { ...s.interestWeights };
+          for (const topic of topics) {
+            if (interestWeights[topic] === undefined) {
+              interestWeights[topic] = DEFAULT_INTEREST_WEIGHT;
+            }
+          }
+          return { interestWeights };
+        }),
 
       resetInterestWeights: () =>
         set({ interestWeights: {}, likedNewsIds: [], dislikedNewsIds: [] }),

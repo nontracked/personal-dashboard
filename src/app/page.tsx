@@ -1,6 +1,6 @@
 import { CalendarDays } from "lucide-react";
 import { ProfileTile } from "@/components/profile/ProfileTile";
-import { HabitsTile } from "@/components/calendar/HabitsTile";
+import { CalendarHabitsTile } from "@/components/calendar/CalendarHabitsTile";
 import { EntertainmentTile } from "@/components/entertainment/EntertainmentTile";
 import { NewsTile } from "@/components/news/NewsTile";
 
@@ -26,9 +26,9 @@ export default function Home() {
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
           <ProfileTile />
-          <HabitsTile  />
-          <EntertainmentTile />
-          <NewsTile className="md:col-span-2" />
+          <CalendarHabitsTile />
+          <EntertainmentTile className="md:col-span-2 xl:col-span-1" />
+          <NewsTile className="md:col-span-2 xl:col-span-3" />
         </div>
       </main>
     </div>
