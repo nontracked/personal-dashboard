@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { DISLIKE_PENALTY, LIKE_BOOST } from "@/lib/newsRanking";
 
 export interface UserProfile {
   name: string;
@@ -82,8 +83,16 @@ interface DashboardState {
   /** Assign DEFAULT_INTEREST_WEIGHT to topics that have no weight yet */
   ensureInterestWeights: (topics: string[]) => void;
   resetInterestWeights: () => void;
-  likeNews: (newsId: string) => void;
-  dislikeNews: (newsId: string) => void;
+  /**
+   * Toggle a like on a news item; `tags` are the interests the item
+   * matched — each gets LIKE_BOOST applied to its weight.
+   */
+  likeNews: (newsId: string, tags?: string[]) => void;
+  /**
+   * Toggle a dislike on a news item; `tags` are the interests the item
+   * matched — each gets DISLIKE_PENALTY subtracted from its weight.
+   */
+  dislikeNews: (newsId: string, tags?: string[]) => void;
 }
 
 const initialProfile: UserProfile = {
@@ -201,23 +210,67 @@ export const useDashboardStore = create<DashboardState>()(
         }),
 
       resetInterestWeights: () =>
-        set({ interestWeights: {}, likedNewsIds: [], dislikedNewsIds: [] }),
-
-      likeNews: (newsId) =>
         set((s) => ({
-          likedNewsIds: s.likedNewsIds.includes(newsId)
-            ? s.likedNewsIds
-            : [...s.likedNewsIds, newsId],
-          dislikedNewsIds: s.dislikedNewsIds.filter((id) => id !== newsId),
+          interestWeights: Object.fromEntries(
+            s.profile.interests.map((t) => [t, DEFAULT_INTEREST_WEIGHT]),
+          ),
+          likedNewsIds: [],
+          dislikedNewsIds: [],
         })),
 
-      dislikeNews: (newsId) =>
-        set((s) => ({
-          dislikedNewsIds: s.dislikedNewsIds.includes(newsId)
-            ? s.dislikedNewsIds
-            : [...s.dislikedNewsIds, newsId],
-          likedNewsIds: s.likedNewsIds.filter((id) => id !== newsId),
-        })),
+      likeNews: (newsId, tags = []) =>
+        set((s) => {
+          const interestWeights = { ...s.interestWeights };
+          if (s.likedNewsIds.includes(newsId)) {
+            // un-like: revert the boost
+            for (const t of tags) {
+              interestWeights[t] =
+                (interestWeights[t] ?? DEFAULT_INTEREST_WEIGHT) - LIKE_BOOST;
+            }
+            return {
+              likedNewsIds: s.likedNewsIds.filter((id) => id !== newsId),
+              interestWeights,
+            };
+          }
+          for (const t of tags) {
+            interestWeights[t] =
+              (interestWeights[t] ?? DEFAULT_INTEREST_WEIGHT) + LIKE_BOOST;
+          }
+          return {
+            likedNewsIds: [...s.likedNewsIds, newsId],
+            dislikedNewsIds: s.dislikedNewsIds.filter((id) => id !== newsId),
+            interestWeights,
+          };
+        }),
+
+      dislikeNews: (newsId, tags = []) =>
+        set((s) => {
+          const interestWeights = { ...s.interestWeights };
+          if (s.dislikedNewsIds.includes(newsId)) {
+            // un-dislike: revert the penalty
+            for (const t of tags) {
+              interestWeights[t] =
+                (interestWeights[t] ?? DEFAULT_INTEREST_WEIGHT) +
+                DISLIKE_PENALTY;
+            }
+            return {
+              dislikedNewsIds: s.dislikedNewsIds.filter(
+                (id) => id !== newsId,
+              ),
+              interestWeights,
+            };
+          }
+          for (const t of tags) {
+            interestWeights[t] =
+              (interestWeights[t] ?? DEFAULT_INTEREST_WEIGHT) -
+              DISLIKE_PENALTY;
+          }
+          return {
+            dislikedNewsIds: [...s.dislikedNewsIds, newsId],
+            likedNewsIds: s.likedNewsIds.filter((id) => id !== newsId),
+            interestWeights,
+          };
+        }),
     }),
     {
       name: "personal-dashboard",
