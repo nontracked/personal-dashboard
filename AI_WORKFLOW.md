@@ -5,3 +5,20 @@
 
 ## Лог этапов
 <!-- Devin будет дописывать сюда отчёты после каждой главы -->
+## Глава 1: Инициализация проекта, Bento-сетка и Zustand-стор
+
+**Что сделано:**
+- Инициализирован Next.js 16 (App Router, TypeScript strict, Tailwind CSS v4) в корне репозитория; установлены `zustand`, `lucide-react`, `date-fns`, `rss-parser`.
+- Создан типизированный стор `src/store/useDashboardStore.ts` с `persist` в `localStorage` (ключ `personal-dashboard`): профиль (`name`, `birthDate`, `interests`), привычки (`habits`, `completions` по ключу `YYYY-MM-DD`, `selectedDate`), развлечения (кэш `${date}_${zodiac}`, состояние Таро по дате с лимитом пересдачи `TAROT_REROLL_LIMIT = 1`, последний бросок кубика), адаптация новостей (`interestWeights`, `likedNewsIds`, `dislikedNewsIds`, `resetInterestWeights`).
+- Собрана главная страница: адаптивная Bento-сетка (1 колонка → 2 на `md` → 3 на `xl`, высокая плитка привычек и широкая плитка новостей), 4 визуально различимые плитки с общими компонентами `Tile`, `SkeletonLines`, `EmptyState`, `ErrorState` (кнопка «Повторить») и dev-переключателем состояний.
+
+**Ключевые решения:**
+- Гидратация: хук `useHydrated` на `useSyncExternalStore` (server snapshot = `false`), поэтому SSR и первый клиентский рендер совпадают — persisted-данные не рендерятся до ре-гидратации, hydration mismatch исключён.
+- Лимит пересдачи Таро инкапсулирован в экшене `rerollTarotForDate` (возвращает `false` при исчерпании лимита), чтобы правило нельзя было обойти из UI.
+- `completions` хранится как `Record<YYYY-MM-DD, habitId[]>` — выполнение привычек строго привязано к дате (требование ТЗ).
+- Убраны `cacheComponents`/`partialPrefetching` из scaffold-конфига: дашборд завязан на `localStorage` и `new Date()`, а флаг запрещает их в пререндере клиентских компонентов.
+
+**Краевые случаи:**
+- Плитка «Развлечения» уже помечена бейджем «Развлекательный контент»; подсказка фиксирует правило явного клика для Таро и кубика.
+- Плитка «Новости» демонстрирует error-состояние с «Повторить» (без моковых новостей).
+- Проверено: `npm run lint` и `npm run build` — без ошибок; SSR-выдача содержит все 4 плитки, гидратация проходит без mismatch.
