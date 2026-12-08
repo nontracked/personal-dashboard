@@ -1,0 +1,229 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+
+export interface UserProfile {
+  name: string;
+  /** ISO date `YYYY-MM-DD` or null when not set yet */
+  birthDate: string | null;
+  interests: string[];
+}
+
+export interface Habit {
+  id: string;
+  title: string;
+  /** ISO timestamp of creation */
+  createdAt: string;
+}
+
+/** Cached horoscope/affirmation entry, keyed as `${YYYY-MM-DD}_${zodiac}` */
+export interface EntertainmentCacheEntry {
+  horoscope: string;
+  affirmation: string;
+  generatedAt: string;
+}
+
+/** Tarot state for a single day, keyed by `YYYY-MM-DD` */
+export interface TarotDayState {
+  cardName: string | null;
+  drawnAt: string | null;
+  rerollsUsed: number;
+}
+
+export interface DiceRoll {
+  value: number;
+  rolledAt: string;
+}
+
+/** Maximum number of extra Tarot draws allowed per day after the first one */
+export const TAROT_REROLL_LIMIT = 1;
+
+interface DashboardState {
+  // Profile
+  profile: UserProfile;
+  // Habits & calendar
+  habits: Habit[];
+  /** date key `YYYY-MM-DD` -> list of completed habit ids */
+  completions: Record<string, string[]>;
+  /** currently selected day in the calendar, `YYYY-MM-DD` */
+  selectedDate: string;
+  // Entertainment
+  /** key `${YYYY-MM-DD}_${zodiac}` -> cached horoscope + affirmation */
+  entertainmentCache: Record<string, EntertainmentCacheEntry>;
+  /** date key `YYYY-MM-DD` -> tarot state for that day */
+  tarotByDate: Record<string, TarotDayState>;
+  lastDiceRoll: DiceRoll | null;
+  // News adaptation
+  interestWeights: Record<string, number>;
+  likedNewsIds: string[];
+  dislikedNewsIds: string[];
+
+  // Actions — profile
+  setProfile: (profile: UserProfile) => void;
+  // Actions — habits
+  addHabit: (habit: Habit) => void;
+  removeHabit: (habitId: string) => void;
+  toggleHabitCompletion: (date: string, habitId: string) => void;
+  setSelectedDate: (date: string) => void;
+  // Actions — entertainment
+  setEntertainmentCache: (key: string, entry: EntertainmentCacheEntry) => void;
+  setTarotForDate: (date: string, cardName: string) => void;
+  rerollTarotForDate: (date: string, cardName: string) => boolean;
+  setLastDiceRoll: (roll: DiceRoll) => void;
+  // Actions — news adaptation
+  setInterestWeight: (topic: string, weight: number) => void;
+  adjustInterestWeight: (topic: string, delta: number) => void;
+  resetInterestWeights: () => void;
+  likeNews: (newsId: string) => void;
+  dislikeNews: (newsId: string) => void;
+}
+
+const initialProfile: UserProfile = {
+  name: "",
+  birthDate: null,
+  interests: [],
+};
+
+export const useDashboardStore = create<DashboardState>()(
+  persist(
+    (set) => ({
+      profile: initialProfile,
+      habits: [],
+      completions: {},
+      selectedDate: "",
+      entertainmentCache: {},
+      tarotByDate: {},
+      lastDiceRoll: null,
+      interestWeights: {},
+      likedNewsIds: [],
+      dislikedNewsIds: [],
+
+      setProfile: (profile) => set({ profile }),
+
+      addHabit: (habit) => set((s) => ({ habits: [...s.habits, habit] })),
+
+      removeHabit: (habitId) =>
+        set((s) => {
+          const completions = Object.fromEntries(
+            Object.entries(s.completions).map(([date, ids]) => [
+              date,
+              ids.filter((id) => id !== habitId),
+            ]),
+          );
+          return {
+            habits: s.habits.filter((h) => h.id !== habitId),
+            completions,
+          };
+        }),
+
+      toggleHabitCompletion: (date, habitId) =>
+        set((s) => {
+          const done = s.completions[date] ?? [];
+          const next = done.includes(habitId)
+            ? done.filter((id) => id !== habitId)
+            : [...done, habitId];
+          return { completions: { ...s.completions, [date]: next } };
+        }),
+
+      setSelectedDate: (date) => set({ selectedDate: date }),
+
+      setEntertainmentCache: (key, entry) =>
+        set((s) => ({
+          entertainmentCache: { ...s.entertainmentCache, [key]: entry },
+        })),
+
+      setTarotForDate: (date, cardName) =>
+        set((s) => ({
+          tarotByDate: {
+            ...s.tarotByDate,
+            [date]: {
+              cardName,
+              drawnAt: new Date().toISOString(),
+              rerollsUsed: s.tarotByDate[date]?.rerollsUsed ?? 0,
+            },
+          },
+        })),
+
+      rerollTarotForDate: (date, cardName) => {
+        let allowed = false;
+        set((s) => {
+          const prev = s.tarotByDate[date];
+          if (!prev || !prev.cardName || prev.rerollsUsed >= TAROT_REROLL_LIMIT) {
+            return s;
+          }
+          allowed = true;
+          return {
+            tarotByDate: {
+              ...s.tarotByDate,
+              [date]: {
+                cardName,
+                drawnAt: new Date().toISOString(),
+                rerollsUsed: prev.rerollsUsed + 1,
+              },
+            },
+          };
+        });
+        return allowed;
+      },
+
+      setLastDiceRoll: (roll) => set({ lastDiceRoll: roll }),
+
+      setInterestWeight: (topic, weight) =>
+        set((s) => ({
+          interestWeights: { ...s.interestWeights, [topic]: weight },
+        })),
+
+      adjustInterestWeight: (topic, delta) =>
+        set((s) => ({
+          interestWeights: {
+            ...s.interestWeights,
+            [topic]: (s.interestWeights[topic] ?? 0) + delta,
+          },
+        })),
+
+      resetInterestWeights: () =>
+        set({ interestWeights: {}, likedNewsIds: [], dislikedNewsIds: [] }),
+
+      likeNews: (newsId) =>
+        set((s) => ({
+          likedNewsIds: s.likedNewsIds.includes(newsId)
+            ? s.likedNewsIds
+            : [...s.likedNewsIds, newsId],
+          dislikedNewsIds: s.dislikedNewsIds.filter((id) => id !== newsId),
+        })),
+
+      dislikeNews: (newsId) =>
+        set((s) => ({
+          dislikedNewsIds: s.dislikedNewsIds.includes(newsId)
+            ? s.dislikedNewsIds
+            : [...s.dislikedNewsIds, newsId],
+          likedNewsIds: s.likedNewsIds.filter((id) => id !== newsId),
+        })),
+    }),
+    {
+      name: "personal-dashboard",
+      storage: createJSONStorage(() =>
+        typeof window !== "undefined"
+          ? window.localStorage
+          : (undefined as unknown as Storage),
+      ),
+    },
+  ),
+);
+
+/**
+ * Returns `true` only after the persisted store has been rehydrated from
+ * localStorage on the client. Components should render a stable
+ * (non-persisted) placeholder while it is `false` to avoid hydration
+ * mismatches between the SSR HTML and the first client render.
+ */
+export function useHydrated(): boolean {
+  return useSyncExternalStore(
+    (onStoreChange) =>
+      useDashboardStore.persist.onFinishHydration(onStoreChange),
+    () => useDashboardStore.persist.hasHydrated(),
+    () => false,
+  );
+}
